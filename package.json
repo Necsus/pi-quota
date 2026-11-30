@@ -1,5 +1,5 @@
 {
-  "name": "pi-codex-quota",
+  "name": "pi-quota",
   "version": "0.3.1",
   "description": "Provider-aware Codex and Anthropic subscription quotas with estimated monthly Pi usage costs in the footer.",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Necsus/pi-codex-quota.git"
+    "url": "https://github.com/Necsus/pi-quota.git"
   },
   "files": ["src", "README.md"],
   "pi": {

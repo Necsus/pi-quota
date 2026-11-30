@@ -1,4 +1,4 @@
-# pi-codex-quota
+# pi-quota
 
 Extension locale pour [Pi](https://pi.dev) : coût mensuel estimé à gauche et quotas restants de l’abonnement du fournisseur actif à droite, sous le modèle et le niveau de réflexion.
 
@@ -32,7 +32,7 @@ Le coût mensuel du fournisseur sélectionné est affiché en premier, suivi du 
 Les extensions s’exécutent avec les permissions de votre utilisateur : examinez le code avant de l’installer.
 
 ```bash
-pi install git:github.com/Necsus/pi-codex-quota
+pi install git:github.com/Necsus/pi-quota
 ```
 
 Dans Pi, exécutez ensuite :
@@ -44,9 +44,20 @@ Dans Pi, exécutez ensuite :
 Pour une installation depuis un clone local :
 
 ```bash
-git clone https://github.com/Necsus/pi-codex-quota.git
-pi install ./pi-codex-quota
+git clone https://github.com/Necsus/pi-quota.git
+pi install ./pi-quota
 ```
+
+### Migration depuis `pi-codex-quota`
+
+Si vous aviez installé le package depuis l’ancien dépôt, retirez cette source avant d’ajouter la nouvelle :
+
+```bash
+pi remove git:github.com/Necsus/pi-codex-quota
+pi install git:github.com/Necsus/pi-quota
+```
+
+Pour une installation limitée au projet, ajoutez `-l` aux deux commandes. Exécutez ensuite `/reload` dans Pi.
 
 **Ne chargez pas deux copies de cette extension.** Si vous utilisez déjà une copie locale dans `~/.pi/agent/extensions/codex-quota.ts` avec son dossier `codex-quota-support/`, désactivez cette copie avant d’activer le package.
 
