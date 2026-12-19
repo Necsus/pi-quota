@@ -1,9 +1,9 @@
 {
   "name": "pi-quota",
-  "version": "0.3.1",
-  "description": "Provider-aware Codex and Anthropic subscription quotas with estimated monthly Pi usage costs in the footer.",
+  "version": "0.4.0",
+  "description": "Provider-aware Codex, Anthropic and OpenCode Go subscription quotas with estimated monthly Pi usage costs in the footer.",
   "type": "module",
-  "keywords": ["pi-package", "pi-extension", "codex", "anthropic", "quota", "usage"],
+  "keywords": ["pi-package", "pi-extension", "codex", "anthropic", "opencode-go", "quota", "usage"],
   "scripts": {
     "test": "node --test tests/*.test.ts"
   },

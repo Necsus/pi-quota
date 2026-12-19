@@ -1,12 +1,26 @@
-export type QuotaWindow = { seconds: number; remaining: number; resetAt?: number };
+export type QuotaWindowKey = "5h" | "weekly" | "monthly";
+export type QuotaWindowSpec = { key: QuotaWindowKey; label: string };
+export type QuotaWindow = { key: QuotaWindowKey; remaining: number; resetAt?: number };
 type QuotaRequest = { url: string; headers: Record<string, string> };
 export type QuotaProvider = {
 	id: string;
 	label: string;
-	oauthRequired: string;
+	requiresOAuth: boolean;
+	authRequired: string;
+	windows: readonly QuotaWindowSpec[];
 	createRequest(token: string): QuotaRequest | undefined;
 	parseWindows(payload: unknown): QuotaWindow[];
 };
+
+const FIVE_HOUR_AND_WEEKLY: readonly QuotaWindowSpec[] = [
+	{ key: "5h", label: "5h" },
+	{ key: "weekly", label: "hebdo" },
+];
+
+const FIVE_HOUR_WEEKLY_MONTHLY: readonly QuotaWindowSpec[] = [
+	...FIVE_HOUR_AND_WEEKLY,
+	{ key: "monthly", label: "mois" },
+];
 
 function object(value: unknown): Record<string, unknown> | undefined {
 	return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -34,10 +48,12 @@ function parseCodexWindows(payload: unknown): QuotaWindow[] {
 		const window = object(raw);
 		if (!window || !finite(window.used_percent) || !finite(window.limit_window_seconds)) continue;
 		// Identify windows by their actual duration, not their position in the response.
-		if (window.limit_window_seconds !== 18_000 && window.limit_window_seconds !== 604_800) continue;
+		const key: QuotaWindowKey | undefined = window.limit_window_seconds === 18_000 ? "5h"
+			: window.limit_window_seconds === 604_800 ? "weekly" : undefined;
+		if (!key) continue;
 		const resetAt = finite(window.reset_at) ? window.reset_at * 1000 : undefined;
 		windows.push({
-			seconds: window.limit_window_seconds,
+			key,
 			remaining: remaining(window.used_percent),
 			resetAt: finite(resetAt) && resetAt > 0 ? resetAt : undefined,
 		});
@@ -48,13 +64,29 @@ function parseCodexWindows(payload: unknown): QuotaWindow[] {
 function parseAnthropicWindows(payload: unknown): QuotaWindow[] {
 	const usage = object(payload);
 	const windows: QuotaWindow[] = [];
-	for (const [key, seconds] of [["five_hour", 18_000], ["seven_day", 604_800]] as const) {
-		const window = object(usage?.[key]);
+	for (const [field, key] of [["five_hour", "5h"], ["seven_day", "weekly"]] as const) {
+		const window = object(usage?.[field]);
 		if (!window || !finite(window.utilization)) continue;
 		const resetAt = typeof window.resets_at === "string" ? Date.parse(window.resets_at) : undefined;
 		windows.push({
-			seconds,
+			key,
 			remaining: remaining(window.utilization),
+			resetAt: finite(resetAt) && resetAt > 0 ? resetAt : undefined,
+		});
+	}
+	return requireWindows(windows);
+}
+
+function parseOpenCodeGoWindows(payload: unknown): QuotaWindow[] {
+	const usage = object(object(payload)?.usage);
+	const windows: QuotaWindow[] = [];
+	for (const [field, key] of [["rolling", "5h"], ["weekly", "weekly"], ["monthly", "monthly"]] as const) {
+		const window = object(usage?.[field]);
+		if (!window || !finite(window.percent)) continue;
+		const resetAt = typeof window.resetsAt === "string" ? Date.parse(window.resetsAt) : undefined;
+		windows.push({
+			key,
+			remaining: remaining(window.percent),
 			resetAt: finite(resetAt) && resetAt > 0 ? resetAt : undefined,
 		});
 	}
@@ -74,7 +106,9 @@ function accountIdFromToken(token: string): string | undefined {
 const codex: QuotaProvider = {
 	id: "openai-codex",
 	label: "Codex",
-	oauthRequired: "connexion OAuth Codex requise",
+	requiresOAuth: true,
+	authRequired: "connexion OAuth Codex requise",
+	windows: FIVE_HOUR_AND_WEEKLY,
 	createRequest(token) {
 		const accountId = accountIdFromToken(token);
 		if (!accountId) return undefined;
@@ -89,7 +123,9 @@ const codex: QuotaProvider = {
 const anthropic: QuotaProvider = {
 	id: "anthropic",
 	label: "Anthropic",
-	oauthRequired: "connexion OAuth Anthropic requise",
+	requiresOAuth: true,
+	authRequired: "connexion OAuth Anthropic requise",
+	windows: FIVE_HOUR_AND_WEEKLY,
 	createRequest(token) {
 		if (!token) return undefined;
 		return {
@@ -104,10 +140,30 @@ const anthropic: QuotaProvider = {
 	parseWindows: parseAnthropicWindows,
 };
 
+const opencodeGo: QuotaProvider = {
+	id: "opencode-go",
+	label: "OpenCode Go",
+	requiresOAuth: false,
+	authRequired: "clé API OpenCode Go requise",
+	windows: FIVE_HOUR_WEEKLY_MONTHLY,
+	createRequest(token) {
+		if (!token) return undefined;
+		return {
+			url: "https://opencode.ai/inference/go/v1/usage",
+			headers: {
+				Authorization: `Bearer ${token}`,
+				Accept: "application/json",
+			},
+		};
+	},
+	parseWindows: parseOpenCodeGoWindows,
+};
+
 export function getQuotaProvider(provider: string | undefined): QuotaProvider | undefined {
 	switch (provider) {
 		case "openai-codex": return codex;
 		case "anthropic": return anthropic;
+		case "opencode-go": return opencodeGo;
 		default: return undefined;
 	}
 }

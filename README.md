@@ -5,6 +5,7 @@ Extension locale pour [Pi](https://pi.dev) : coût mensuel estimé à gauche et 
 ```text
 Pi · oct. 2026 · ≈20,00 $ (≈48,12 $)    Codex restant · 5h : 82% ↻ 2h15 · hebdo : 64% ↻ 3j4h
 Pi · oct. 2026 · ≈18,40 $ (≈48,12 $)    Anthropic restant · 5h : 75% ↻ 1h30 · hebdo : 50% ↻ 4j2h
+Pi · oct. 2026 · ≈9,72 $ (≈48,12 $)     OpenCode Go restant · 5h : 70% ↻ 3h10 · hebdo : 60% ↻ 2j8h · mois : 50% ↻ 14j6h
 ```
 
 Le fournisseur du modèle sélectionné détermine les quotas affichés :
@@ -13,9 +14,10 @@ Le fournisseur du modèle sélectionné détermine les quotas affichés :
 | --- | --- |
 | `openai-codex` | Abonnement OpenAI Codex : 5 h et semaine |
 | `anthropic` | Abonnement Anthropic Claude : 5 h et semaine, tous modèles confondus |
+| `opencode-go` | Abonnement OpenCode Go : 5 h, semaine et mois, tous modèles confondus |
 | Tout autre fournisseur | Partie quota masquée, sans requête de quota |
 
-Les limites Anthropic propres à une famille de modèles et les crédits supplémentaires ne sont pas affichés. Le nom du modèle ou son protocole API ne détermine pas le fournisseur : un modèle Claude via OpenRouter, par exemple, ne déclenche pas de requête Anthropic.
+Les limites Anthropic propres à une famille de modèles et les crédits supplémentaires ne sont pas affichés. Le nom du modèle ou son protocole API ne détermine pas le fournisseur : un modèle Claude via OpenRouter ou `opencode` (pay-as-you-go), par exemple, ne déclenche pas de requête de quota.
 
 Les chiffres ci-dessus sont fictifs. L’affichage utilise le gris du thème Pi et s’adapte à la largeur du terminal, avec troncature si nécessaire.
 
@@ -23,9 +25,11 @@ Les chiffres ci-dessus sont fictifs. L’affichage utilise le gris du thème Pi 
 
 - Pi 1.4.0 ou supérieur (branche 1.x). Les API utilisées ont aussi été vérifiées avec Pi 1.6.0 ; les quotas réels nécessitent une vérification manuelle avec votre compte.
 - Mode terminal interactif.
-- Pour les quotas : connexion OAuth via `/login` au fournisseur `openai-codex` ou `anthropic`, puis sélection d’un modèle de ce fournisseur.
+- Pour les quotas :
+  - `openai-codex` ou `anthropic` : connexion OAuth via `/login`, puis sélection d’un modèle de ce fournisseur ;
+  - `opencode-go` : clé API OpenCode Go via `/login opencode-go` ou `OPENCODE_API_KEY`, puis sélection d’un modèle `opencode-go`.
 
-Le coût mensuel du fournisseur sélectionné est affiché en premier, suivi du total global entre parenthèses, quel que soit le fournisseur. Une simple clé API OpenAI ou Anthropic ne donne pas accès aux quotas de l’abonnement. Pour Anthropic, le jeton OAuth doit autoriser la lecture du profil (`user:profile`) ; en cas de refus HTTP 403, reconnectez-vous via `/login`.
+Le coût mensuel du fournisseur sélectionné est affiché en premier, suivi du total global entre parenthèses, quel que soit le fournisseur. Une simple clé API OpenAI ou Anthropic ne donne pas accès aux quotas de l’abonnement. Pour Anthropic, le jeton OAuth doit autoriser la lecture du profil (`user:profile`) ; en cas de refus HTTP 403, reconnectez-vous via `/login`. Pour OpenCode Go, une clé valide sans abonnement Go actif sur le workspace renvoie HTTP 403.
 
 ## Installation
 
@@ -68,7 +72,7 @@ Les quotas à droite sont actualisés :
 - immédiatement au chargement de la session et lors d’un changement de modèle ;
 - à la fin complète d’une tâche agentique (`agent_settled`), si la dernière tentative remonte à au moins une minute, et non à chaque appel d’outil ou réponse intermédiaire ;
 - automatiquement sur un minuteur de cinq minutes, même pendant une tâche ou lorsque la session est inactive, avec la même limite d’une minute entre tentatives ;
-- immédiatement à la demande avec `/quota`, qui contourne cette limite, quand le fournisseur actif est `openai-codex` ou `anthropic`.
+- immédiatement à la demande avec `/quota`, qui contourne cette limite, quand le fournisseur actif est `openai-codex`, `anthropic` ou `opencode-go`.
 
 Une requête déjà en cours est partagée, sans lancer de requête supplémentaire. Une tentative échouée compte aussi pour la limite d’une minute. Un passage du minuteur ignoré après une tentative récente n’est pas reprogrammé : le prochain passage reste prévu cinq minutes plus tard. Chaque instance Pi possède son propre minuteur, arrêté à la fermeture de la session ou remplacé lors d’un changement de modèle.
 
@@ -76,7 +80,7 @@ Le coût mensuel à gauche conserve son fonctionnement : actualisation au charge
 
 Un changement de modèle efface les quotas précédents et annule la requête en cours, afin de ne jamais afficher les données d’un autre fournisseur. Avec un fournisseur non pris en charge, seule la partie coût reste visible.
 
-Un minuteur distinct redessine les comptes à rebours chaque minute, sans lecture d’historique ni requête réseau. Un astérisque discret après « Codex restant » ou « Anthropic restant » signale des données périmées après six minutes sans actualisation, ou si une actualisation échoue. Les valeurs affichées restent les dernières connues, sauf après un refus d’authentification (HTTP 401/403), qui les efface ; `/quota` permet de demander une actualisation. Les fournisseurs peuvent mettre un délai à refléter la consommation. Une fenêtre absente est indiquée « non communiqué » ; un compte à rebours expiré est indiqué « à actualiser ».
+Un minuteur distinct redessine les comptes à rebours chaque minute, sans lecture d’historique ni requête réseau. Un astérisque discret après le libellé (« Codex restant », « Anthropic restant » ou « OpenCode Go restant ») signale des données périmées après six minutes sans actualisation, ou si une actualisation échoue. Les valeurs affichées restent les dernières connues, sauf après un refus d’authentification (HTTP 401/403), qui les efface ; `/quota` permet de demander une actualisation. Les fournisseurs peuvent mettre un délai à refléter la consommation. Une fenêtre absente est indiquée « non communiqué » ; un compte à rebours expiré est indiqué « à actualiser ».
 
 ## Calcul du coût mensuel
 
@@ -96,12 +100,13 @@ Un minuteur distinct redessine les comptes à rebours chaque minute, sans lectur
 - Elle ne lit ni ne modifie directement `auth.json` et n’enregistre aucun identifiant.
 - Les requêtes de quota sont des `GET` vers un endpoint fixe du fournisseur actif :
   - OpenAI Codex : `https://chatgpt.com/backend-api/wham/usage`, avec le jeton OAuth et l’identifiant du compte Codex ;
-  - Anthropic : `https://api.anthropic.com/api/oauth/usage`, avec le jeton OAuth et l’en-tête `anthropic-beta: oauth-2025-04-20`.
-- Les redirections sont refusées. Aucun jeton n’est envoyé à l’autre fournisseur ni au fournisseur non pris en charge sélectionné.
+  - Anthropic : `https://api.anthropic.com/api/oauth/usage`, avec le jeton OAuth et l’en-tête `anthropic-beta: oauth-2025-04-20` ;
+  - OpenCode Go : `https://opencode.ai/inference/go/v1/usage`, avec la clé API OpenCode Go en jeton Bearer.
+- Les redirections sont refusées. Aucun jeton n’est envoyé à un autre fournisseur ni au fournisseur non pris en charge sélectionné.
 - Aucun reset de quota, achat, envoi de prompts ou télémétrie n’est effectué par cette extension.
 - L’analyse des coûts lit les historiques locaux, mais ne les envoie à aucun fournisseur. Aucun corps de réponse réseau ni identifiant n’est affiché dans les erreurs.
 
-**Les endpoints de quota sont internes et non documentés comme des API publiques stables.** Leur format ou leur accessibilité peuvent changer. Les quotas concernent l’abonnement du compte du fournisseur, pas uniquement les usages effectués dans Pi.
+**Les endpoints Codex et Anthropic sont internes et non documentés comme des API publiques stables** (celui d’OpenCode Go est documenté par OpenCode). Leur format ou leur accessibilité peuvent changer. Les quotas concernent l’abonnement du compte du fournisseur, pas uniquement les usages effectués dans Pi.
 
 ## Tests automatisés
 
@@ -117,10 +122,11 @@ Les tests couvrent le routage par fournisseur, les formats de réponse, les pour
 
 1. Exécuter `/reload`, sélectionner un modèle `openai-codex`, puis `/quota` : vérifier la ligne sous le modèle et comparer au tableau de bord Codex du même compte.
 2. Sélectionner un modèle `anthropic` connecté via OAuth, puis `/quota` : comparer les quotas 5 h et semaine à ceux du même compte Claude.
-3. Attendre au moins une minute depuis la dernière tentative, puis terminer une tâche agentique : les quotas sont actualisés à sa fin. Des tâches rapprochées ne relancent pas de requête avant ce délai ; `/quota` permet de forcer l’actualisation.
+3. Sélectionner un modèle `opencode-go` connecté via clé API, puis `/quota` : vérifier les quotas 5 h, semaine et mois et les comparer à la console OpenCode Go (et vérifier l’absence de redirection sur l’endpoint).
+4. Attendre au moins une minute depuis la dernière tentative, puis terminer une tâche agentique : les quotas sont actualisés à sa fin. Des tâches rapprochées ne relancent pas de requête avant ce délai ; `/quota` permet de forcer l’actualisation.
    Laisser ensuite la session ouverte sans interaction pendant cinq minutes après `/reload` : les quotas sont actualisés automatiquement, mais pas le coût mensuel. Un chiffre inchangé ne prouve pas l’absence de requête : la consommation peut être stable ou reflétée avec retard par le fournisseur.
-4. Redimensionner le terminal : vérifier l’alignement et la troncature.
-5. Passer à un fournisseur non pris en charge : vérifier que seul le montant mensuel reste affiché.
-6. Changer rapidement entre Codex, Anthropic et un autre fournisseur : vérifier qu’aucun ancien quota ne réapparaît.
+5. Redimensionner le terminal : vérifier l’alignement et la troncature.
+6. Passer à un fournisseur non pris en charge (par exemple `opencode` pay-as-you-go ou `openrouter`) : vérifier que seul le montant mensuel reste affiché.
+7. Changer rapidement entre Codex, Anthropic, OpenCode Go et un autre fournisseur : vérifier qu’aucun ancien quota ne réapparaît.
 
 Ces vérifications ne garantissent ni la stabilité future des endpoints, ni l’exhaustivité des coûts si des historiques manquent.

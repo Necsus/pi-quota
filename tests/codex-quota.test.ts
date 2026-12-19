@@ -35,6 +35,11 @@ const codexUsage = { rate_limit: {
 	secondary_window: { limit_window_seconds: 604_800, used_percent: 36 },
 } };
 const anthropicUsage = { five_hour: { utilization: 25 }, seven_day: { utilization: 50 } };
+const opencodeGoUsage = { usage: {
+	rolling: { status: "ok", percent: 30 },
+	weekly: { status: "ok", percent: 40 },
+	monthly: { status: "ok", percent: 50 },
+} };
 
 function deferred<T>() {
 	let resolve!: (value: T) => void;
@@ -51,7 +56,7 @@ function harness(t: TestContext, provider = "openai-codex", mode = "tui") {
 	const date = new Date();
 	const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 	const costMock = t.mock.method(MonthlyCostReader.prototype, "read", async () => ({
-		month, label: "test", total: 12.34, byProvider: { "openai-codex": 3, anthropic: 4, openrouter: 5 }, incomplete: false,
+		month, label: "test", total: 12.34, byProvider: { "openai-codex": 3, anthropic: 4, "opencode-go": 2, openrouter: 5 }, incomplete: false,
 	}));
 	const columns = Object.getOwnPropertyDescriptor(process.stdout, "columns");
 	Object.defineProperty(process.stdout, "columns", { value: 240, configurable: true, writable: true });
@@ -99,17 +104,21 @@ function harness(t: TestContext, provider = "openai-codex", mode = "tui") {
 	};
 }
 
-for (const [provider, payload, label, percent, endpoint] of [
-	["openai-codex", codexUsage, "Codex", 82, "https://chatgpt.com/backend-api/wham/usage"],
-	["anthropic", anthropicUsage, "Anthropic", 75, "https://api.anthropic.com/api/oauth/usage"],
+for (const [provider, payload, label, percent, endpoint, usesOAuth] of [
+	["openai-codex", codexUsage, "Codex", 82, "https://chatgpt.com/backend-api/wham/usage", true],
+	["anthropic", anthropicUsage, "Anthropic", 75, "https://api.anthropic.com/api/oauth/usage", true],
+	["opencode-go", opencodeGoUsage, "OpenCode Go", 70, "https://opencode.ai/inference/go/v1/usage", false],
 ] as const) {
 	test(`${provider}: displays remaining quotas, uses its own auth and supports /quota`, async (t) => {
 		const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json(payload));
 		const app = harness(t, provider);
+		app.context.modelRegistry.isUsingOAuth = () => usesOAuth;
 		app.start();
 		await flush();
 		assert.match(app.text(), new RegExp(`${label} restant · 5h : ${percent}%`));
 		assert.match(app.text(), /hebdo : /);
+		if (provider === "opencode-go") assert.match(app.text(), /mois : 50%/);
+		else assert.doesNotMatch(app.text(), /mois : /);
 		assert.match(app.text(), /≈12,34 \$/);
 		assert.deepEqual(app.authProviders, [provider]);
 		const [url, options] = fetchMock.mock.calls[0].arguments;
@@ -125,17 +134,30 @@ for (const [provider, payload, label, percent, endpoint] of [
 		assert.equal(fetchMock.mock.callCount(), 2);
 	});
 
-	test(`${provider}: API key authentication cannot request subscription quotas`, async (t) => {
-		const fetchMock = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected request"); });
-		const app = harness(t, provider);
-		app.context.modelRegistry.isUsingOAuth = () => false;
-		app.start();
-		await flush();
-		assert.match(app.text(), new RegExp(`connexion OAuth ${label} requise`));
-		assert.equal(fetchMock.mock.callCount(), 0);
-		assert.deepEqual(app.authProviders, []);
-	});
+	if (usesOAuth) {
+		test(`${provider}: API key authentication cannot request subscription quotas`, async (t) => {
+			const fetchMock = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected request"); });
+			const app = harness(t, provider);
+			app.context.modelRegistry.isUsingOAuth = () => false;
+			app.start();
+			await flush();
+			assert.match(app.text(), new RegExp(`connexion OAuth ${label} requise`));
+			assert.equal(fetchMock.mock.callCount(), 0);
+			assert.deepEqual(app.authProviders, []);
+		});
+	}
 }
+
+test("opencode-go: missing API key reports auth required without requesting network", async (t) => {
+	const fetchMock = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected request"); });
+	const app = harness(t, "opencode-go");
+	app.context.modelRegistry.isUsingOAuth = () => false;
+	app.context.modelRegistry.getProviderAuth = async () => undefined;
+	app.start();
+	await flush();
+	assert.match(app.text(), /OpenCode Go · quotas indisponibles \(clé API OpenCode Go requise\)/);
+	assert.equal(fetchMock.mock.callCount(), 0);
+});
 
 test("unsupported providers hide only quotas and never request quota auth or network", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: Date.now() });
@@ -185,7 +207,12 @@ test("non-interactive sessions do not read costs or request quotas", async (t) =
 });
 
 test("switching providers replaces quota data immediately and hides it for unsupported providers", async (t) => {
-	t.mock.method(globalThis, "fetch", async (url) => Response.json(String(url).includes("anthropic") ? anthropicUsage : codexUsage));
+	t.mock.method(globalThis, "fetch", async (url) => {
+		const href = String(url);
+		if (href.includes("anthropic")) return Response.json(anthropicUsage);
+		if (href.includes("opencode.ai")) return Response.json(opencodeGoUsage);
+		return Response.json(codexUsage);
+	});
 	const app = harness(t);
 	app.start();
 	await flush();
@@ -195,9 +222,14 @@ test("switching providers replaces quota data immediately and hides it for unsup
 	assert.doesNotMatch(app.text(), /Codex|82%/);
 	await flush();
 	assert.match(app.text(), /Anthropic restant · 5h : 75%/);
-	app.select("openai");
+	app.select("opencode-go");
+	assert.match(app.text(), /OpenCode Go · quotas en cours/);
+	assert.doesNotMatch(app.text(), /Anthropic|75%/);
 	await flush();
-	assert.doesNotMatch(app.text(), /Codex|Anthropic|quota|restant/);
+	assert.match(app.text(), /OpenCode Go restant · 5h : 70% · hebdo : 60% · mois : 50%/);
+	app.select("opencode");
+	await flush();
+	assert.doesNotMatch(app.text(), /Codex|Anthropic|OpenCode Go|quota|restant/);
 	assert.match(app.text(), /≈12,34 \$/);
 	app.select("openai-codex");
 	await flush();
@@ -318,9 +350,11 @@ test("network and format errors show only a sanitized error, never credentials o
 test("partial and expired windows are explicit; resize rendering never fetches", async (t) => {
 	let now = Date.now();
 	t.mock.method(Date, "now", () => now);
-	const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json({
-		five_hour: { utilization: 20, resets_at: new Date(now + 60_000).toISOString() },
-	}));
+	const fetchMock = t.mock.method(globalThis, "fetch", async (url) => Response.json(
+		String(url).includes("opencode.ai")
+			? { usage: { rolling: { percent: 20, resetsAt: new Date(now + 60_000).toISOString() } } }
+			: { five_hour: { utilization: 20, resets_at: new Date(now + 60_000).toISOString() } },
+	));
 	const app = harness(t, "anthropic");
 	app.start();
 	await flush();
@@ -333,11 +367,16 @@ test("partial and expired windows are explicit; resize rendering never fetches",
 	process.stdout.columns = 32;
 	process.stdout.emit("resize");
 	assert.ok(Array.from(app.text()).length <= 32);
+	process.stdout.columns = 240;
+	app.select("opencode-go");
+	await flush();
+	assert.match(app.text(), /OpenCode Go restant · 5h : 80% ↻ 1min · hebdo : non communiqué · mois : non communiqué/);
 });
 
 for (const [provider, payload] of [
 	["openai-codex", codexUsage],
 	["anthropic", anthropicUsage],
+	["opencode-go", opencodeGoUsage],
 ] as const) {
 	test(`${provider}: settled tasks throttle quota attempts for one minute without throttling costs`, async (t) => {
 		let now = Date.now();
@@ -366,7 +405,9 @@ for (const [provider, payload] of [
 		const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json(updated
 			? (provider === "anthropic"
 				? { five_hour: { utilization: 90 }, seven_day: { utilization: 95 } }
-				: { rate_limit: { primary_window: { limit_window_seconds: 18_000, used_percent: 90 } } })
+				: provider === "opencode-go"
+					? { usage: { rolling: { percent: 90 }, weekly: { percent: 95 }, monthly: { percent: 80 } } }
+					: { rate_limit: { primary_window: { limit_window_seconds: 18_000, used_percent: 90 } } })
 			: payload));
 		const app = harness(t, provider);
 		app.start();

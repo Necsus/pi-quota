@@ -50,9 +50,8 @@ export default function (pi: ExtensionAPI) {
 		if (provider && !currentSnapshot) {
 			right = `${provider.label} · quotas ${failure ? `indisponibles (${failure})` : "en cours…"}`;
 		} else if (provider && currentSnapshot) {
-			const parts = [18_000, 604_800].map((seconds) => {
-				const label = seconds === 18_000 ? "5h" : "hebdo";
-				const window = currentSnapshot.windows.find((item) => item.seconds === seconds);
+			const parts = provider.windows.map(({ key, label }) => {
+				const window = currentSnapshot.windows.find((item) => item.key === key);
 				if (!window) return `${label} : non communiqué`;
 				if (window.resetAt !== undefined && window.resetAt <= now) return `${label} : à actualiser`;
 				const reset = window.resetAt === undefined ? "" : ` ↻ ${countdown(window.resetAt - now)}`;
@@ -102,10 +101,10 @@ export default function (pi: ExtensionAPI) {
 		pending = Promise.resolve().then(async () => {
 			try {
 				if (currentGeneration !== generation) return;
-				// Let Pi resolve/refresh OAuth normally; never read or write auth.json ourselves.
-				if (!ctx.model || !ctx.modelRegistry.isUsingOAuth(ctx.model)) {
+				// Let Pi resolve/refresh auth normally; never read or write auth.json ourselves.
+				if (!ctx.model || (provider.requiresOAuth && !ctx.modelRegistry.isUsingOAuth(ctx.model))) {
 					snapshot = undefined;
-					failure = provider.oauthRequired;
+					failure = provider.authRequired;
 					return;
 				}
 				const resolved = await ctx.modelRegistry.getProviderAuth(provider.id);
@@ -115,7 +114,7 @@ export default function (pi: ExtensionAPI) {
 				const quotaRequest = token ? provider.createRequest(token) : undefined;
 				if (!quotaRequest) {
 					snapshot = undefined;
-					failure = provider.oauthRequired;
+					failure = provider.authRequired;
 					return;
 				}
 				const response = await fetch(quotaRequest.url, {
@@ -200,10 +199,10 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("session_shutdown", () => stop());
 	pi.registerCommand("quota", {
-		description: "Actualiser les quotas restants du fournisseur actif (Codex / Anthropic)",
+		description: "Actualiser les quotas restants du fournisseur actif (Codex / Anthropic / OpenCode Go)",
 		handler: async (_args, ctx) => {
 			if (ctx.mode !== "tui" || !getQuotaProvider(ctx.model?.provider)) {
-				ctx.ui.notify("Les quotas nécessitent le mode interactif et un fournisseur pris en charge (openai-codex ou anthropic).", "warning");
+				ctx.ui.notify("Les quotas nécessitent le mode interactif et un fournisseur pris en charge (openai-codex, anthropic ou opencode-go).", "warning");
 				return;
 			}
 			context = ctx;
