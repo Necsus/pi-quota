@@ -19,7 +19,7 @@ test("only the exact supported provider IDs enable quotas", () => {
 	assert.equal(opencodeGo.requiresOAuth, false);
 	assert.deepEqual(opencodeGo.windows, [
 		{ key: "5h", label: "5h" },
-		{ key: "weekly", label: "hebdo" },
+		{ key: "weekly", label: "7j" },
 		{ key: "monthly", label: "mois" },
 	]);
 	for (const provider of [undefined, "", "openai", "opencode", "openrouter", "amazon-bedrock", "claude", "toString", "__proto__"]) {

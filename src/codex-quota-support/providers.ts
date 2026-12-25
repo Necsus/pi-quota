@@ -14,7 +14,7 @@ export type QuotaProvider = {
 
 const FIVE_HOUR_AND_WEEKLY: readonly QuotaWindowSpec[] = [
 	{ key: "5h", label: "5h" },
-	{ key: "weekly", label: "hebdo" },
+	{ key: "weekly", label: "7j" },
 ];
 
 const FIVE_HOUR_WEEKLY_MONTHLY: readonly QuotaWindowSpec[] = [

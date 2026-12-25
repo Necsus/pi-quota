@@ -43,7 +43,7 @@ export default function (pi: ExtensionAPI) {
 		const providerAmount = currentCost && providerId
 			? `≈${(currentCost.byProvider[providerId] ?? 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $ (${amount})`
 			: amount;
-		const left = `Pi · ${label} · ${providerAmount}${currentCost?.incomplete || costFailed ? " · incomplet" : ""}`;
+		const left = `${label} · ${providerAmount}${currentCost?.incomplete || costFailed ? " · incomplet" : ""}`;
 		const provider = getQuotaProvider(context.model?.provider);
 		const currentSnapshot = snapshot?.provider === provider?.id ? snapshot : undefined;
 		let right = "";
@@ -52,10 +52,10 @@ export default function (pi: ExtensionAPI) {
 		} else if (provider && currentSnapshot) {
 			const parts = provider.windows.map(({ key, label }) => {
 				const window = currentSnapshot.windows.find((item) => item.key === key);
-				if (!window) return `${label} : non communiqué`;
-				if (window.resetAt !== undefined && window.resetAt <= now) return `${label} : à actualiser`;
-				const reset = window.resetAt === undefined ? "" : ` ↻ ${countdown(window.resetAt - now)}`;
-				return `${label} : ${Math.floor(window.remaining)}%${reset}`;
+				if (!window) return `${label} non communiqué`;
+				if (window.resetAt !== undefined && window.resetAt <= now) return `${label} à actualiser`;
+				const reset = window.resetAt === undefined ? "" : ` ↻${countdown(window.resetAt - now)}`;
+				return `${label} ${Math.floor(window.remaining)}%${reset}`;
 			});
 			const stale = failure !== undefined || now - currentSnapshot.capturedAt >= POLL_MS + MIN_REFRESH_MS;
 			right = `${stale ? "* " : ""}${parts.join(" · ")}`;
