@@ -115,7 +115,8 @@ for (const [provider, payload, label, percent, endpoint, usesOAuth] of [
 		app.context.modelRegistry.isUsingOAuth = () => usesOAuth;
 		app.start();
 		await flush();
-		assert.match(app.text(), new RegExp(`${label} restant · 5h : ${percent}%`));
+		assert.match(app.text(), new RegExp(`5h : ${percent}%`));
+		assert.doesNotMatch(app.text(), /restant/);
 		assert.match(app.text(), /hebdo : /);
 		if (provider === "opencode-go") assert.match(app.text(), /mois : 50%/);
 		else assert.doesNotMatch(app.text(), /mois : /);
@@ -216,24 +217,24 @@ test("switching providers replaces quota data immediately and hides it for unsup
 	const app = harness(t);
 	app.start();
 	await flush();
-	assert.match(app.text(), /Codex restant/);
+	assert.match(app.text(), /5h : 82%/);
 	app.select("anthropic");
 	assert.match(app.text(), /Anthropic · quotas en cours/);
 	assert.doesNotMatch(app.text(), /Codex|82%/);
 	await flush();
-	assert.match(app.text(), /Anthropic restant · 5h : 75%/);
+	assert.match(app.text(), /5h : 75%/);
 	app.select("opencode-go");
 	assert.match(app.text(), /OpenCode Go · quotas en cours/);
 	assert.doesNotMatch(app.text(), /Anthropic|75%/);
 	await flush();
-	assert.match(app.text(), /OpenCode Go restant · 5h : 70% · hebdo : 60% · mois : 50%/);
+	assert.match(app.text(), /5h : 70% · hebdo : 60% · mois : 50%/);
 	app.select("opencode");
 	await flush();
 	assert.doesNotMatch(app.text(), /Codex|Anthropic|OpenCode Go|quota|restant/);
 	assert.match(app.text(), /≈12,34 \$/);
 	app.select("openai-codex");
 	await flush();
-	assert.match(app.text(), /Codex restant · 5h : 82%/);
+	assert.match(app.text(), /5h : 82%/);
 });
 
 test("late quota responses are cancelled and cannot overwrite a newly selected provider", async (t) => {
@@ -257,7 +258,7 @@ test("late quota responses are cancelled and cannot overwrite a newly selected p
 	await flush();
 	assert.equal(response.bodyUsed, true);
 	await assert.rejects(response.text(), /Body is unusable/);
-	assert.match(app.text(), /Anthropic restant · 5h : 75%/);
+	assert.match(app.text(), /5h : 75%/);
 	assert.doesNotMatch(app.text(), /Codex|82%/);
 });
 
@@ -288,7 +289,7 @@ test("late JSON parsing cannot overwrite the newly selected provider's snapshot"
 	await flush();
 	late.resolve(codexUsage);
 	await flush();
-	assert.match(app.text(), /Anthropic restant · 5h : 75%/);
+	assert.match(app.text(), /5h : 75%/);
 	assert.doesNotMatch(app.text(), /Codex|82%/);
 });
 
@@ -306,7 +307,7 @@ test("a superseded refresh microtask cannot publish the old provider's OAuth fai
 	late.resolve({ auth: { apiKey: accessToken } });
 	await flush();
 	assert.equal(fetchMock.mock.callCount(), 1);
-	assert.match(app.text(), /Anthropic restant/);
+	assert.match(app.text(), /5h : 75%/);
 });
 
 test("transient errors keep the last known quota marked stale, while auth failures clear it", async (t) => {
@@ -319,7 +320,7 @@ test("transient errors keep the last known quota marked stale, while auth failur
 	await flush();
 	status = 500;
 	await app.quota();
-	assert.match(app.text(), /Anthropic restant\* · 5h : 75%/);
+	assert.match(app.text(), /\* 5h : 75%/);
 	for (const code of [401, 403]) {
 		status = code;
 		await app.quota();
@@ -328,7 +329,8 @@ test("transient errors keep the last known quota marked stale, while auth failur
 	}
 	status = 200;
 	await app.quota();
-	assert.match(app.text(), /Anthropic restant · 5h : 75%/);
+	assert.match(app.text(), /5h : 75%/);
+	assert.doesNotMatch(app.text(), /\* 5h : 75%/);
 });
 
 test("network and format errors show only a sanitized error, never credentials or response bodies", async (t) => {
@@ -361,7 +363,7 @@ test("partial and expired windows are explicit; resize rendering never fetches",
 	assert.match(app.text(), /5h : 80% ↻ 1min · hebdo : non communiqué/);
 	now += 6 * 60_000;
 	process.stdout.emit("resize");
-	assert.match(app.text(), /Anthropic restant\* · 5h : à actualiser/);
+	assert.match(app.text(), /\* 5h : à actualiser/);
 	assert.equal(fetchMock.mock.callCount(), 1);
 	assert.equal(app.costMock.mock.callCount(), 1);
 	process.stdout.columns = 32;
@@ -370,7 +372,7 @@ test("partial and expired windows are explicit; resize rendering never fetches",
 	process.stdout.columns = 240;
 	app.select("opencode-go");
 	await flush();
-	assert.match(app.text(), /OpenCode Go restant · 5h : 80% ↻ 1min · hebdo : non communiqué · mois : non communiqué/);
+	assert.match(app.text(), /5h : 80% ↻ 1min · hebdo : non communiqué · mois : non communiqué/);
 });
 
 for (const [provider, payload] of [
@@ -421,7 +423,7 @@ for (const [provider, payload] of [
 		t.mock.timers.tick(60_000);
 		await flush();
 		assert.equal(fetchMock.mock.callCount(), 2);
-		assert.match(app.text(), /restant · 5h : 10%/);
+		assert.match(app.text(), /5h : 10%/);
 		t.mock.timers.tick(5 * 60_000);
 		await flush();
 		assert.equal(fetchMock.mock.callCount(), 3);
@@ -468,7 +470,7 @@ test("failed attempts are throttled and periodic polling retries with stale data
 	t.mock.timers.tick(60_000);
 	app.settle();
 	await flush();
-	assert.match(app.text(), /Anthropic restant\* · 5h : 75%/);
+	assert.match(app.text(), /\* 5h : 75%/);
 	app.settle();
 	await flush();
 	assert.equal(fetchMock.mock.callCount(), 2);
@@ -476,7 +478,8 @@ test("failed attempts are throttled and periodic polling retries with stale data
 	t.mock.timers.tick(4 * 60_000);
 	await flush();
 	assert.equal(fetchMock.mock.callCount(), 3);
-	assert.match(app.text(), /Anthropic restant · 5h : 75%/);
+	assert.match(app.text(), /5h : 75%/);
+	assert.doesNotMatch(app.text(), /\* 5h : 75%/);
 });
 
 test("periodic ticks share a pending request and model changes replace the polling timer", async (t) => {
@@ -501,14 +504,14 @@ test("periodic ticks share a pending request and model changes replace the polli
 	t.mock.timers.tick(30_000);
 	await flush();
 	assert.equal(fetchMock.mock.callCount(), 3);
-	assert.match(app.text(), /Anthropic restant/);
+	assert.match(app.text(), /5h : 75%/);
 	app.select("openrouter");
 	await flush();
 	t.mock.timers.tick(10 * 60_000);
 	await flush();
 	assert.equal(fetchMock.mock.callCount(), 3);
 	assert.deepEqual(app.authProviders, ["openai-codex", "anthropic", "anthropic"]);
-	assert.doesNotMatch(app.text(), /restant|quota/);
+	assert.doesNotMatch(app.text(), /quota|5h :/);
 });
 
 test("concurrent refreshes share one request and shutdown clears status and listeners", async (t) => {

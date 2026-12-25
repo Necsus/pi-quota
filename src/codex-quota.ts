@@ -58,7 +58,7 @@ export default function (pi: ExtensionAPI) {
 				return `${label} : ${Math.floor(window.remaining)}%${reset}`;
 			});
 			const stale = failure !== undefined || now - currentSnapshot.capturedAt >= POLL_MS + MIN_REFRESH_MS;
-			right = `${provider.label} restant${stale ? "*" : ""} · ${parts.join(" · ")}`;
+			right = `${stale ? "* " : ""}${parts.join(" · ")}`;
 		}
 		const width = Math.max(1, process.stdout.columns || 80);
 		const leftText = truncateToWidth(left, width, "…");

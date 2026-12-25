@@ -3,9 +3,9 @@
 Extension locale pour [Pi](https://pi.dev) : coût mensuel estimé à gauche et quotas restants de l’abonnement du fournisseur actif à droite, sous le modèle et le niveau de réflexion.
 
 ```text
-Pi · oct. 2026 · ≈20,00 $ (≈48,12 $)    Codex restant · 5h : 82% ↻ 2h15 · hebdo : 64% ↻ 3j4h
-Pi · oct. 2026 · ≈18,40 $ (≈48,12 $)    Anthropic restant · 5h : 75% ↻ 1h30 · hebdo : 50% ↻ 4j2h
-Pi · oct. 2026 · ≈9,72 $ (≈48,12 $)     OpenCode Go restant · 5h : 70% ↻ 3h10 · hebdo : 60% ↻ 2j8h · mois : 50% ↻ 14j6h
+Pi · oct. 2026 · ≈20,00 $ (≈48,12 $)    5h : 82% ↻ 2h15 · hebdo : 64% ↻ 3j4h
+Pi · oct. 2026 · ≈18,40 $ (≈48,12 $)    5h : 75% ↻ 1h30 · hebdo : 50% ↻ 4j2h
+Pi · oct. 2026 · ≈9,72 $ (≈48,12 $)     5h : 70% ↻ 3h10 · hebdo : 60% ↻ 2j8h · mois : 50% ↻ 14j6h
 ```
 
 Le fournisseur du modèle sélectionné détermine les quotas affichés :
@@ -80,7 +80,7 @@ Le coût mensuel à gauche conserve son fonctionnement : actualisation au charge
 
 Un changement de modèle efface les quotas précédents et annule la requête en cours, afin de ne jamais afficher les données d’un autre fournisseur. Avec un fournisseur non pris en charge, seule la partie coût reste visible.
 
-Un minuteur distinct redessine les comptes à rebours chaque minute, sans lecture d’historique ni requête réseau. Un astérisque discret après le libellé (« Codex restant », « Anthropic restant » ou « OpenCode Go restant ») signale des données périmées après six minutes sans actualisation, ou si une actualisation échoue. Les valeurs affichées restent les dernières connues, sauf après un refus d’authentification (HTTP 401/403), qui les efface ; `/quota` permet de demander une actualisation. Les fournisseurs peuvent mettre un délai à refléter la consommation. Une fenêtre absente est indiquée « non communiqué » ; un compte à rebours expiré est indiqué « à actualiser ».
+Un minuteur distinct redessine les comptes à rebours chaque minute, sans lecture d’historique ni requête réseau. Les quotas à droite se limitent aux compteurs (« 5h : … · hebdo : … ») ; le nom du fournisseur n’apparaît que pendant le chargement ou en cas d’indisponibilité. Un astérisque discret devant les compteurs signale des données périmées après six minutes sans actualisation, ou si une actualisation échoue. Les valeurs affichées restent les dernières connues, sauf après un refus d’authentification (HTTP 401/403), qui les efface ; `/quota` permet de demander une actualisation. Les fournisseurs peuvent mettre un délai à refléter la consommation. Une fenêtre absente est indiquée « non communiqué » ; un compte à rebours expiré est indiqué « à actualiser ».
 
 ## Calcul du coût mensuel
 
